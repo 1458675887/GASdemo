@@ -1,0 +1,15 @@
+{
+  "shopId": "shop_001",
+  "shopName": "村庄杂货铺",
+  "shopItems": [
+    { "itemId": "sword_iron", "stock": 3 },
+    { "itemId": "sword_steel", "stock": 1 },
+    { "itemId": "shield_wood", "stock": 5 },
+    { "itemId": "armor_iron", "stock": 1 },
+    { "itemId": "armor_leather", "stock": 2 },
+    { "itemId": "potion_hp", "stock": -1 },
+    { "itemId": "potion_mp", "stock": -1 },
+    { "itemId": "ore_iron", "stock": -1 },
+    { "itemId": "wood", "stock": -1 }
+  ]
+}
