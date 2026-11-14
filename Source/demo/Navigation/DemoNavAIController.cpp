@@ -2,7 +2,6 @@
 
 #include "DemoNavigationLibrary.h"
 #include "Engine/World.h"
-#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Navigation/PathFollowingComponent.h"
@@ -10,31 +9,49 @@
 
 ADemoNavAIController::ADemoNavAIController()
 {
-	// 追击目标一直在动，用定时器按 RepathInterval 重新下发移动请求就够了，不用每帧 Tick。
-	PrimaryActorTick.bCanEverTick = false;
+	// 追击目标一直在动，用定时器按 RepathInterval 重新下发移动请求就够了；
+	// 但朝向要每帧平滑插值，所以这里开 Tick（只在追击时干活，开销很小）。
+	PrimaryActorTick.bCanEverTick = true;
 	bAttachToPawn = false;
+}
+
+void ADemoNavAIController::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	UpdateFacing(DeltaSeconds);
+}
+
+void ADemoNavAIController::UpdateFacing(float DeltaSeconds)
+{
+	APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn || !ChaseTarget.IsValid())
+	{
+		return;
+	}
+
+	// 只看水平方向：玩家跳起来的时候敌人不该抬头。
+	FVector ToTarget = ChaseTarget->GetActorLocation() - ControlledPawn->GetActorLocation();
+	ToTarget.Z = 0.f;
+	if (ToTarget.IsNearlyZero())
+	{
+		return;
+	}
+
+	const FRotator DesiredRotation(0.f, ToTarget.Rotation().Yaw, 0.f);
+
+	// 敌人是战斗姿态（移动组件开了「朝向控制器旋转」），所以先让控制器朝目标，
+	// 移动组件会照着这个朝向把角色转过去。
+	SetControlRotation(DesiredRotation);
+
+	// 再自己插值一次兜底：不管移动组件的朝向选项怎么设，敌人都会转身面向目标。
+	ControlledPawn->SetActorRotation(FMath::RInterpConstantTo(
+		ControlledPawn->GetActorRotation(), DesiredRotation, DeltaSeconds, TurnRateDegPerSec));
 }
 
 void ADemoNavAIController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
-
-	// 让 AI 角色像玩家一样「转身再走」：朝向交给 CharacterMovement 按速度方向转，
-	// 否则寻路只会平移，看起来像滑步。手动调 ChaseActor 的场合也需要，所以放在追击判断前面。
-	if (InPawn)
-	{
-		InPawn->bUseControllerRotationYaw = false;
-
-		if (UCharacterMovementComponent* MoveComp = InPawn->FindComponentByClass<UCharacterMovementComponent>())
-		{
-			MoveComp->bOrientRotationToMovement = true;
-			MoveComp->bUseControllerDesiredRotation = false;
-			if (MoveComp->RotationRate.Yaw <= 0.f)
-			{
-				MoveComp->RotationRate = FRotator(0.f, 480.f, 0.f);
-			}
-		}
-	}
 
 	if (!bAutoChasePlayer)
 	{

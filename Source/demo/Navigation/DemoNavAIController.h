@@ -28,6 +28,7 @@ class DEMO_API ADemoNavAIController : public AAIController
 public:
 	ADemoNavAIController();
 
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 
@@ -57,6 +58,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Demo Nav")
 	bool bAutoChasePlayer = true;
 
+	/** 追击时的转身速度（度/秒）。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Demo Nav", meta = (ClampMin = "0"))
+	float TurnRateDegPerSec = 500.f;
+
 	/** 到达目标的判定半径。 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Demo Nav", meta = (ClampMin = "0"))
 	float AcceptanceRadius = 120.f;
@@ -74,6 +79,7 @@ public:
 	bool bAllowPartialPath = true;
 
 private:
+	void UpdateFacing(float DeltaSeconds);
 	void IssueMoveRequest();
 	void HandleRepath();
 	void StartRepathTimer();
