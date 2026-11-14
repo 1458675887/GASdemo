@@ -112,11 +112,7 @@ private:
 	FVector2D LastMouseScreenPos = FVector2D::ZeroVector;
 	FVector2D LastPlayerRelative = FVector2D(0.5f, 0.5f);
 	FVector2D MapDockPos = FVector2D::ZeroVector;
-	FVector2D LastLoggedCanvasSize = FVector2D(-1.f, -1.f);
-	FVector2D LastLoggedMapPos = FVector2D(-1.f, -1.f);
 	FTimerHandle RefreshTimerHandle;
-	float DebugTimer = 0.f;
-	int32 DebugLogsLeft = 5;
 };
 
 /**

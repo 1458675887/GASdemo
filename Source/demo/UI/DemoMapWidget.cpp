@@ -1,7 +1,6 @@
 #include "DemoMapWidget.h"
 
 #include "Blueprint/UserWidget.h"
-#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/CanvasPanel.h"
 #include "Components/Image.h"
 #include "Engine/GameInstance.h"
@@ -32,8 +31,6 @@ void UDemoMapWidget::NativeConstruct()
 	// 小地图的显示范围由 MapCanvas（350x300 的 SizeBox 内）自己裁切，控件本身铺满屏幕。
 	MapCanvas->SetClipping(EWidgetClipping::ClipToBounds);
 	MapImage->SetClipping(EWidgetClipping::Inherit);
-
-	UE_LOG(LogTemp, Log, TEXT("[DemoMap] NativeConstruct 完成"));
 
 	// 地图从画布左上角开始铺，缩放到从左上角往外长；图标 pivot 在自身中心方便旋转。
 	MapImage->SetRenderTransformPivot(FVector2D(0.f, 0.f));
@@ -149,22 +146,6 @@ void UDemoMapWidget::RefreshFromPlayer()
 		MapDockPos = FVector2D(CanvasSize.X - BaseSize.X - MapScreenMargin.X, MapScreenMargin.Y);
 	}
 	ApplyMapTransform();
-
-	// 临时诊断：尺寸/位置变化时打一条，方便确认是哪个量在变。
-	const FVector2D MapAbsPos = MapImage->GetCachedGeometry().LocalToAbsolute(FVector2D::ZeroVector);
-	if (!CanvasSize.Equals(LastLoggedCanvasSize, 1.f) || !MapAbsPos.Equals(LastLoggedMapPos, 1.f))
-	{
-		LastLoggedCanvasSize = CanvasSize;
-		LastLoggedMapPos = MapAbsPos;
-		UE_LOG(LogTemp, Warning,
-			TEXT("[DemoMap] Change CanvasSize=(%s) DockPos=(%s) Pan=(%s) MapAbsPos=(%s) ViewportSize=(%s) DpiScale=(%.3f)"),
-			*CanvasSize.ToString(),
-			*MapDockPos.ToString(),
-			*PanOffset.ToString(),
-			*MapAbsPos.ToString(),
-			*UWidgetLayoutLibrary::GetViewportSize(this).ToString(),
-			UWidgetLayoutLibrary::GetViewportScale(this));
-	}
 
 	if (!Pawn)
 	{
