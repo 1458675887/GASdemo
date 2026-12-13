@@ -2,6 +2,8 @@
 
 
 #include "BasePlayerCharacter.h"
+#include "../../Weapons/StaffCameraComponent.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -10,6 +12,7 @@
 #include "../AttributeSets/BasicAttributeSet.h"
 #include "../AttributeSets/CombatAttributeSet.h"
 #include "../Abilities/DemoGameplayAbility.h"
+#include "../Status/StatusMovementModifierComponent.h"
 
 // Sets default values
 ABasePlayerCharacter::ABasePlayerCharacter()
@@ -24,6 +27,8 @@ ABasePlayerCharacter::ABasePlayerCharacter()
 	AbilitySystemComponent->SetIsReplicated(true);
 	//设置ASC的复制模式，复制模式决定哪些对象会被复制。因为要对玩家使用混合模式，敌人使用极简模式，所以要自己定义枚举类型
 	AbilitySystemComponent->SetReplicationMode(AscReplicationMode);
+
+	CreateDefaultSubobject<UStatusMovementModifierComponent>(TEXT("StatusMovementModifier"));
 
 	//为角色移动组件添加默认值
 	//设置胶囊体组件大小
@@ -58,6 +63,21 @@ ABasePlayerCharacter::ABasePlayerCharacter()
 void ABasePlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (FindComponentByClass<UStaffCameraComponent>())
+	{
+		return;
+	}
+
+	for (UActorComponent* Component : GetComponents())
+	{
+		if (Component->GetFName() == TEXT("CameraBoom") && Component->IsA<USpringArmComponent>())
+		{
+			UStaffCameraComponent* StaffCamera = NewObject<UStaffCameraComponent>(this);
+			StaffCamera->RegisterComponent();
+			break;
+		}
+	}
 
 }
 

@@ -18,6 +18,11 @@ protected:
 	TArray<FGameplayAbilitySpec>LastActivetableAbilities;
 public:
 	UDemoAbilitySystemComponent();
+	virtual int32 HandleGameplayEvent(FGameplayTag EventTag, const FGameplayEventData* Payload) override;
 protected:
+	virtual FActiveGameplayEffectHandle ApplyGameplayEffectSpecToSelf(
+		const FGameplayEffectSpec& GameplayEffect, FPredictionKey PredictionKey = FPredictionKey()) override;
+	static bool isIncomingDamageEffect(const FGameplayEffectSpec& Spec);
+
 	void OnRep_ActivateAbilities()override;
 };

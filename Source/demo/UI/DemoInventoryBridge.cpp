@@ -1,4 +1,5 @@
 #include "DemoInventoryBridge.h"
+#include "InventoryDataAsset.h"
 
 #include "AstroInventoryManagerBase.h"
 #include "AstroInventoryManagerCpp.h"
@@ -66,7 +67,18 @@ void UDemoInventorySubsystem::EnsureInventoryWidget()
 			UE_LOG(LogTemp, Error, TEXT("[DemoInventory] 无法生成背包 Manager"));
 			return;
 		}
-		Manager->InitializeDemo();
+		const UInventoryDataAsset* config = LoadObject<UInventoryDataAsset>(nullptr,
+			TEXT("/Game/GameplayAbilitySystem/Data/Inventory/DA_Inventory.DA_Inventory"));
+		if (!config)
+		{
+			Manager->InitializeDemo();
+		}
+		else if (!config->initializeManager(*Manager))
+		{
+			Manager->Destroy();
+			Manager = nullptr;
+			return;
+		}
 		CachedImplementation = Implementation;
 	}
 

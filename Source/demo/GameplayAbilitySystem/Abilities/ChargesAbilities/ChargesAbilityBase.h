@@ -108,6 +108,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Charges")
 	float GetCooldownForCurrentLevel() const;
 
+	int32 GetMaxChargesAtLevel(int32 Level) const;
+	float GetRechargeTimeAtLevel(int32 Level) const;
+	int32 GetSpentChargesForASC(const UAbilitySystemComponent& ASC) const;
+	float GetRemainingChargeTimeForASC(const UAbilitySystemComponent& ASC) const;
+
 	/**
 	 * Authority only: clears every spent charge so all charges are available again.
 	 * Use it when a talent level raises MaxCharges and the new charges should be usable
@@ -141,10 +146,10 @@ protected:
 	bool ApplyChargeStack();
 
 	/** Active charge GE handles. */
-	TArray<FActiveGameplayEffectHandle> GetChargeEffectHandles() const;
+	TArray<FActiveGameplayEffectHandle> GetChargeEffectHandles(const UAbilitySystemComponent& ASC) const;
 
-	/** Row of CooldownByLevelTable for the current ability level (may be null). */
-	const struct FChargeCooldownLevelRow* FindLevelRow() const;
+	const struct FChargeCooldownLevelRow* FindLevelRow(int32 Level) const;
+	const UAbilitySystemComponent* GetChargeOwnerASC() const;
 
 	void BroadcastChargesChanged() { OnChargesChanged.Broadcast(); }
 

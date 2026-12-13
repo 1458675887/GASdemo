@@ -3,11 +3,19 @@
 #include "ChargeAbilityStatics.h"
 
 #include "Abilities/GameplayAbility.h"
+#include "AbilitySystemComponent.h"
 #include "ChargesAbilityBase.h"
 #include "GameplayEffect.h"
 
 namespace
 {
+	const FGameplayAbilitySpec* FindChargeSpec(const UChargesAbilityBase& Ability,
+		const UAbilitySystemComponent* ASC, const FGameplayAbilitySpecHandle Handle)
+	{
+		const FGameplayAbilitySpec* Spec = ASC ? ASC->FindAbilitySpecFromHandle(Handle) : nullptr;
+		return Spec && Spec->Ability && Spec->Ability->GetClass() == Ability.GetClass() ? Spec : nullptr;
+	}
+
 	/** Static duration of a GameplayEffect at the given level (0 when it is not a simple magnitude). */
 	float GetEffectDuration(const UGameplayEffect* Effect, float Level)
 	{
@@ -21,7 +29,8 @@ namespace
 	}
 }
 
-float UChargeAbilityStatics::GetCooldownRemaining(const UGameplayAbility* Ability)
+float UChargeAbilityStatics::GetCooldownRemaining(const UGameplayAbility* Ability,
+	const UAbilitySystemComponent* abilitySystem, FGameplayAbilitySpecHandle abilityHandle)
 {
 	if (!Ability)
 	{
@@ -30,31 +39,37 @@ float UChargeAbilityStatics::GetCooldownRemaining(const UGameplayAbility* Abilit
 
 	if (const UChargesAbilityBase* ChargeAbility = Cast<UChargesAbilityBase>(Ability))
 	{
-		return ChargeAbility->GetChargeCooldownRemaining();
+		return FindChargeSpec(*ChargeAbility, abilitySystem, abilityHandle)
+			? ChargeAbility->GetRemainingChargeTimeForASC(*abilitySystem) : 0.f;
 	}
 
 	const float EngineCooldown = Ability->GetCooldownTimeRemaining();
 	return FMath::Max(0.f, EngineCooldown);
 }
 
-bool UChargeAbilityStatics::GetChargeInfo(const UGameplayAbility* Ability, int32& OutAvailable, int32& OutMax)
+bool UChargeAbilityStatics::GetChargeInfo(const UGameplayAbility* Ability,
+	const UAbilitySystemComponent* abilitySystem, FGameplayAbilitySpecHandle abilityHandle, int32& OutAvailable, int32& OutMax)
 {
 	OutAvailable = 0;
 	OutMax = 0;
 
 	if (const UChargesAbilityBase* ChargeAbility = Cast<UChargesAbilityBase>(Ability))
 	{
-		OutAvailable = ChargeAbility->GetAvailableCharges();
-		OutMax = ChargeAbility->GetMaxCharges();
-		return true;
+		if (const FGameplayAbilitySpec* Spec = FindChargeSpec(*ChargeAbility, abilitySystem, abilityHandle))
+		{
+			OutMax = ChargeAbility->GetMaxChargesAtLevel(Spec->Level);
+			OutAvailable = FMath::Max(0, OutMax - ChargeAbility->GetSpentChargesForASC(*abilitySystem));
+			return true;
+		}
 	}
 
 	return false;
 }
 
-float UChargeAbilityStatics::GetCooldownFraction(const UGameplayAbility* Ability)
+float UChargeAbilityStatics::GetCooldownFraction(const UGameplayAbility* Ability,
+	const UAbilitySystemComponent* abilitySystem, FGameplayAbilitySpecHandle abilityHandle)
 {
-	const float Remaining = GetCooldownRemaining(Ability);
+	const float Remaining = GetCooldownRemaining(Ability, abilitySystem, abilityHandle);
 	if (Remaining <= 0.f)
 	{
 		return 0.f;
@@ -65,11 +80,16 @@ float UChargeAbilityStatics::GetCooldownFraction(const UGameplayAbility* Ability
 	if (const UChargesAbilityBase* ChargeAbility = Cast<UChargesAbilityBase>(Ability))
 	{
 		// Charge abilities: the level table wins, otherwise the charge GE duration.
-		Total = ChargeAbility->GetCooldownForCurrentLevel();
+		const FGameplayAbilitySpec* Spec = FindChargeSpec(*ChargeAbility, abilitySystem, abilityHandle);
+		if (!Spec)
+		{
+			return 0.f;
+		}
+		Total = ChargeAbility->GetRechargeTimeAtLevel(Spec->Level);
 		if (Total <= 0.f && ChargeAbility->ChargeSpentEffectClass)
 		{
 			Total = GetEffectDuration(ChargeAbility->ChargeSpentEffectClass->GetDefaultObject<UGameplayEffect>(),
-				static_cast<float>(ChargeAbility->GetAbilityLevel()));
+				static_cast<float>(Spec->Level));
 		}
 	}
 	else

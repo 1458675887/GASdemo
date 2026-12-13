@@ -1,0 +1,23 @@
+{
+	"FileVersion": 3,
+	"Version": 20100,
+	"VersionName": "2.1.0",
+	"FriendlyName": "AstroQuest",
+	"Description": "Quest system demo with Blueprint and native C++ implementations.",
+	"Category": "Astro Demos",
+	"CreatedBy": "",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"EngineVersion": "5.8.0",
+	"CanContainContent": true,
+	"Installed": true,
+	"Modules": [
+		{
+			"Name": "AstroQuest",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

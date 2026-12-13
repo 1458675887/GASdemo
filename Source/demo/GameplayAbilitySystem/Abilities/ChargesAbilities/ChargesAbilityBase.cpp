@@ -13,32 +13,35 @@ UChargesAbilityBase::UChargesAbilityBase()
 	CooldownGameplayEffectClass = nullptr;
 }
 
-TArray<FActiveGameplayEffectHandle> UChargesAbilityBase::GetChargeEffectHandles() const
+const UAbilitySystemComponent* UChargesAbilityBase::GetChargeOwnerASC() const
 {
-	TArray<FActiveGameplayEffectHandle> Handles;
+	const FGameplayAbilityActorInfo* ActorInfo = IsInstantiated() ? GetCurrentActorInfo() : nullptr;
+	return ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+}
 
-	const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (!ASC || ChargeEffectTags.IsEmpty())
+TArray<FActiveGameplayEffectHandle> UChargesAbilityBase::GetChargeEffectHandles(const UAbilitySystemComponent& ASC) const
+{
+	if (ChargeEffectTags.IsEmpty())
 	{
-		return Handles;
+		return {};
 	}
 
 	const FGameplayEffectQuery Query = FGameplayEffectQuery::MakeQuery_MatchAllEffectTags(ChargeEffectTags);
-	return ASC->GetActiveEffects(Query);
+	return ASC.GetActiveEffects(Query);
 }
 
 int32 UChargesAbilityBase::GetSpentCharges() const
 {
-	const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (!ASC)
-	{
-		return 0;
-	}
+	const UAbilitySystemComponent* ASC = GetChargeOwnerASC();
+	return ASC ? GetSpentChargesForASC(*ASC) : 0;
+}
 
+int32 UChargesAbilityBase::GetSpentChargesForASC(const UAbilitySystemComponent& ASC) const
+{
 	int32 Spent = 0;
-	for (const FActiveGameplayEffectHandle& Handle : GetChargeEffectHandles())
+	for (const FActiveGameplayEffectHandle& Handle : GetChargeEffectHandles(ASC))
 	{
-		if (const FActiveGameplayEffect* ActiveEffect = ASC->GetActiveGameplayEffect(Handle))
+		if (const FActiveGameplayEffect* ActiveEffect = ASC.GetActiveGameplayEffect(Handle))
 		{
 			Spent += ActiveEffect->Spec.GetStackCount();
 		}
@@ -48,18 +51,19 @@ int32 UChargesAbilityBase::GetSpentCharges() const
 
 int32 UChargesAbilityBase::GetAvailableCharges() const
 {
-	return FMath::Clamp(GetMaxCharges() - GetSpentCharges(), 0, GetMaxCharges());
+	const UAbilitySystemComponent* ASC = GetChargeOwnerASC();
+	return ASC ? FMath::Max(0, GetMaxCharges() - GetSpentChargesForASC(*ASC)) : 0;
 }
 
 float UChargesAbilityBase::GetChargeCooldownRemaining() const
 {
-	const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (!ASC)
-	{
-		return 0.f;
-	}
+	const UAbilitySystemComponent* ASC = GetChargeOwnerASC();
+	return ASC ? GetRemainingChargeTimeForASC(*ASC) : 0.f;
+}
 
-	const UWorld* World = ASC->GetWorld();
+float UChargesAbilityBase::GetRemainingChargeTimeForASC(const UAbilitySystemComponent& ASC) const
+{
+	const UWorld* World = ASC.GetWorld();
 	if (!World)
 	{
 		return 0.f;
@@ -69,9 +73,9 @@ float UChargesAbilityBase::GetChargeCooldownRemaining() const
 
 	float Shortest = 0.f;
 	bool bFound = false;
-	for (const FActiveGameplayEffectHandle& Handle : GetChargeEffectHandles())
+	for (const FActiveGameplayEffectHandle& Handle : GetChargeEffectHandles(ASC))
 	{
-		if (const FActiveGameplayEffect* ActiveEffect = ASC->GetActiveGameplayEffect(Handle))
+		if (const FActiveGameplayEffect* ActiveEffect = ASC.GetActiveGameplayEffect(Handle))
 		{
 			const float Remaining = ActiveEffect->GetTimeRemaining(Now);
 			if (Remaining > 0.f && (!bFound || Remaining < Shortest))
@@ -85,14 +89,14 @@ float UChargesAbilityBase::GetChargeCooldownRemaining() const
 	return bFound ? Shortest : 0.f;
 }
 
-const FChargeCooldownLevelRow* UChargesAbilityBase::FindLevelRow() const
+const FChargeCooldownLevelRow* UChargesAbilityBase::FindLevelRow(int32 Level) const
 {
 	if (!CooldownByLevelTable)
 	{
 		return nullptr;
 	}
 
-	const int32 Level = FMath::Max(1, GetAbilityLevel());
+	Level = FMath::Max(1, Level);
 	const FString RowName = CooldownRowPrefix.IsEmpty()
 		? FString::FromInt(Level)
 		: FString::Printf(TEXT("%s_%d"), *CooldownRowPrefix, Level);
@@ -102,9 +106,14 @@ const FChargeCooldownLevelRow* UChargesAbilityBase::FindLevelRow() const
 
 int32 UChargesAbilityBase::GetMaxCharges() const
 {
+	return GetMaxChargesAtLevel(IsInstantiated() ? GetAbilityLevel() : 1);
+}
+
+int32 UChargesAbilityBase::GetMaxChargesAtLevel(int32 Level) const
+{
 	// Level table first, so a talent level can raise the number of charges.
 	int32 Result = FMath::Max(1, MaxCharges);
-	if (const FChargeCooldownLevelRow* Row = FindLevelRow())
+	if (const FChargeCooldownLevelRow* Row = FindLevelRow(Level))
 	{
 		if (Row->MaxCharges > 0)
 		{
@@ -129,7 +138,12 @@ int32 UChargesAbilityBase::GetMaxCharges() const
 
 float UChargesAbilityBase::GetCooldownForCurrentLevel() const
 {
-	const FChargeCooldownLevelRow* Row = FindLevelRow();
+	return GetRechargeTimeAtLevel(IsInstantiated() ? GetAbilityLevel() : 1);
+}
+
+float UChargesAbilityBase::GetRechargeTimeAtLevel(int32 Level) const
+{
+	const FChargeCooldownLevelRow* Row = FindLevelRow(Level);
 	return (Row && Row->Cooldown > 0.f) ? Row->Cooldown : 0.f;
 }
 
@@ -171,7 +185,7 @@ void UChargesAbilityBase::RefillCharges()
 	}
 
 	// Removing the charge GE wipes its stacks, which means every charge is available again.
-	const TArray<FActiveGameplayEffectHandle> Handles = GetChargeEffectHandles();
+	const TArray<FActiveGameplayEffectHandle> Handles = GetChargeEffectHandles(*ASC);
 	if (Handles.Num() == 0)
 	{
 		return;
@@ -196,7 +210,9 @@ bool UChargesAbilityBase::CanActivateAbility(const FGameplayAbilitySpecHandle Ha
 	}
 
 	// Every charge spent means the ability is recharging as a whole.
-	return HasAvailableCharge();
+	const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+	const FGameplayAbilitySpec* Spec = ASC ? ASC->FindAbilitySpecFromHandle(Handle) : nullptr;
+	return Spec && GetSpentChargesForASC(*ASC) < GetMaxChargesAtLevel(Spec->Level);
 }
 
 void UChargesAbilityBase::ActivateAbility(const FGameplayAbilitySpecHandle Handle,

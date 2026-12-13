@@ -2,11 +2,60 @@
 
 
 #include "DemoAbilitySystemComponent.h"
+#include "AttributeSets/BasicAttributeSet.h"
+#include "GameplayEffect.h"
 #include "Character/BasePlayerCharacter.h"
+#include "../Weapons/StaffCameraComponent.h"
 
 UDemoAbilitySystemComponent::UDemoAbilitySystemComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+}
+
+int32 UDemoAbilitySystemComponent::HandleGameplayEvent(FGameplayTag EventTag, const FGameplayEventData* Payload)
+{
+	static const FGameplayTag EquipEvent = FGameplayTag::RequestGameplayTag(TEXT("Event.ActivateAbility.EquipWeapon"));
+	static const FGameplayTag BladeTag = FGameplayTag::RequestGameplayTag(TEXT("Weapon.Melee.Blade"));
+	if (EventTag == EquipEvent && Payload && Payload->TargetTags.HasTagExact(BladeTag))
+	{
+		if (AActor* Avatar = GetAvatarActor())
+		{
+			if (UStaffCameraComponent* StaffCamera = Avatar->FindComponentByClass<UStaffCameraComponent>())
+			{
+				// End the AOE before GAS checks the equip ability's activation tags.
+				StaffCamera->CancelChannelForBladeEquip();
+			}
+		}
+	}
+
+	return Super::HandleGameplayEvent(EventTag, Payload);
+}
+
+bool UDemoAbilitySystemComponent::isIncomingDamageEffect(const FGameplayEffectSpec& Spec)
+{
+	const UGameplayEffect* Effect = Spec.Def;
+	if (!Effect)
+	{
+		return false;
+	}
+
+	static const FGameplayTag DamageDataTag = FGameplayTag::RequestGameplayTag(TEXT("Data.Damage"));
+	return Effect->GetAssetTags().HasTag(DamageDataTag) ||
+		Effect->Modifiers.ContainsByPredicate([](const FGameplayModifierInfo& Modifier)
+		{
+			return Modifier.Attribute == UBasicAttributeSet::GetDamageAttribute();
+		});
+}
+
+FActiveGameplayEffectHandle UDemoAbilitySystemComponent::ApplyGameplayEffectSpecToSelf(
+	const FGameplayEffectSpec& GameplayEffect, FPredictionKey PredictionKey)
+{
+	static const FGameplayTag InvincibleTag = FGameplayTag::RequestGameplayTag(TEXT("State.Invincible"));
+	if (HasMatchingGameplayTag(InvincibleTag) && isIncomingDamageEffect(GameplayEffect))
+	{
+		return FActiveGameplayEffectHandle();
+	}
+	return Super::ApplyGameplayEffectSpecToSelf(GameplayEffect, PredictionKey);
 }
 
 void UDemoAbilitySystemComponent::OnRep_ActivateAbilities()
