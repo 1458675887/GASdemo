@@ -72,6 +72,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Demo Map|View", meta = (ClampMin = "500", Units = "cm"))
 	float largeMapRadius = 3200.f;
 
+	bool isLargeMap() const { return largeMap; }
+
 	void configurePanel(const UInputMappingContext& context, TArray<FKey> toggleKeys);
 
 protected:
@@ -164,6 +166,9 @@ public:
 private:
 	UPROPERTY()
 	TObjectPtr<UDemoMapWidget> MapWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UInputHintWidget> hints;
 
 	UPROPERTY()
 	TObjectPtr<UDemoMapWidget> panel;

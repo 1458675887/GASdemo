@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "DialogDataAsset.h"
 #include "DialogNpc.generated.h"
 
 class APawn;
@@ -35,6 +36,16 @@ private:
 
 	UFUNCTION()
 	void onDialogueEnded();
+
+	UFUNCTION()
+	void onDialogueNodeChanged(int32 index);
+
+	UFUNCTION()
+	void onChoiceSelected(int32 index);
+
+	TArray<FDemoDialogNode> session;
+	int32 currentNode = INDEX_NONE;
+	FName sessionTarget;
 
 	UPROPERTY(VisibleAnywhere, Category = "NPC")
 	TObjectPtr<UCapsuleComponent> capsule;

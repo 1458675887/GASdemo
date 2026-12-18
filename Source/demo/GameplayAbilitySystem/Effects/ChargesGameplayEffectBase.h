@@ -14,7 +14,7 @@
  * here as first-in-first-out: the oldest stack expires first and ClearSingleStack
  * restarts the timer for the remaining stacks (sequential charge recovery).
  *
- * Configure per ability with a BP child of this class: set StackLimitCount
+ * On each BP child set Stacking Type to Aggregate By Source and StackLimitCount
  * (= the ability's MaxCharges) and an asset tag (e.g. Charge.Dash) the ability queries.
  */
 UCLASS(Abstract, Blueprintable)
@@ -32,7 +32,7 @@ public:
  * Every use adds a stack and refreshes the timer, so the cooldown runs from the LAST
  * use; when it expires ClearEntireStack removes every stack at once (all charges back).
  *
- * Configure per ability with a BP child of this class: set StackLimitCount
+ * On each BP child set Stacking Type to Aggregate By Source and StackLimitCount
  * (= the ability's MaxCharges) and an asset tag (e.g. Charge.Dash).
  */
 UCLASS(Abstract, Blueprintable)

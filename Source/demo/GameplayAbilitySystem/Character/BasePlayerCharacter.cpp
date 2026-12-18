@@ -2,6 +2,12 @@
 
 
 #include "BasePlayerCharacter.h"
+#include "../../UI/DemoInventoryBridge.h"
+#include "../../Save/DemoSaveSubsystem.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/GameInstance.h"
 #include "../../Weapons/StaffCameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -92,6 +98,16 @@ void ABasePlayerCharacter::Tick(float DeltaTime)
 void ABasePlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	auto* input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	auto* pc = Cast<APlayerController>(GetController());
+	if (input && pc && pc->IsLocalController())
+	{
+		GetGameInstance()->GetSubsystem<UDemoSaveSubsystem>()->bindInput(input, pc);
+		auto* inventory = GetGameInstance()->GetSubsystem<UDemoInventorySubsystem>();
+		auto* action = LoadObject<UInputAction>(nullptr, TEXT("/Game/GameplayAbilitySystem/Input/IA_Backpack.IA_Backpack"));
+		if (inventory && action)
+			input->BindAction(action, ETriggerEvent::Started, inventory, &UDemoInventorySubsystem::ToggleBackpack, pc);
+	}
 
 }
 

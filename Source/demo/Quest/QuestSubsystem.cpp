@@ -1,6 +1,13 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "QuestSubsystem.h"
+#include "../GameplayAbilitySystem/AttributeSets/BasicAttributeSet.h"
+#include "../Story/PlayerStorySubsystem.h"
+#include "AbilitySystemGlobals.h"
+#include "AbilitySystemComponent.h"
+#include "TimerManager.h"
+#include "../Story/DemoMessageSubsystem.h"
+#include "Engine/GameInstance.h"
 
 #include "AstroQuestManagerBase.h"
 #include "DemoQuestManager.h"
@@ -21,11 +28,14 @@ AAstroQuestManagerBase* UQuestSubsystem::EnsureQuestManager(
 	TSubclassOf<AAstroQuestManagerBase> ManagerClass,
 	EAstroQuestImplementation Implementation)
 {
-	if (IsValid(QuestManager))
+	if (IsValid(QuestManager) && QuestManager->GetWorld() == GetWorld())
 	{
 		return QuestManager;
 	}
 
+	QuestWidget = nullptr;
+	CachedPlayerController = nullptr;
+	bUIContextRegistered = false;
 	return SpawnManager(ManagerClass, Implementation);
 }
 
@@ -48,6 +58,8 @@ AAstroQuestManagerBase* UQuestSubsystem::SpawnManager(
 	}
 
 	FActorSpawnParameters Params;
+	if (auto* local = World->GetFirstLocalPlayerFromController())
+		Params.Owner = local->GetPlayerController(World);
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	QuestManager = World->SpawnActor<AAstroQuestManagerBase>(ClassToSpawn, FTransform::Identity, Params);
 	if (!QuestManager)
@@ -72,6 +84,8 @@ UAstroQuestWidget* UQuestSubsystem::CreateWidgetFor(
 	APlayerController* PlayerController,
 	TSubclassOf<UAstroQuestWidget> WidgetClass)
 {
+	if (!EnsureQuestManager(nullptr, ActiveImplementation))
+		return nullptr;
 	if (IsValid(QuestWidget) && QuestWidget->IsInViewport())
 	{
 		return QuestWidget;
@@ -104,10 +118,14 @@ UAstroQuestWidget* UQuestSubsystem::CreateWidgetFor(
 
 	if (IsValid(QuestManager))
 	{
+		if (auto* demoManager = Cast<ADemoQuestManager>(QuestManager))
+			demoManager->syncWallet();
 		QuestWidget->SetManager(QuestManager, ActiveImplementation);
 	}
 
 	QuestWidget->AddToViewport(50);
+	if (IsValid(QuestManager))
+		QuestManager->SetOwner(PlayerController);
 	QuestWidget->RefreshAll();
 	CachedPlayerController = PlayerController;
 	ApplyInputMode(PlayerController, true);
@@ -316,5 +334,127 @@ void UQuestSubsystem::ResetQuests()
 	if (IsQuestUIVisible())
 	{
 		QuestWidget->RefreshAll();
+	}
+}
+
+void UQuestSubsystem::Initialize(FSubsystemCollectionBase& collection)
+{
+	Super::Initialize(collection);
+	GetGameInstance()->GetOnPawnControllerChanged().AddDynamic(this, &ThisClass::pawnChanged);
+	collection.InitializeDependency<UDemoMessageSubsystem>();
+	GetGameInstance()->GetSubsystem<UDemoMessageSubsystem>()->messages.AddUObject(this, &ThisClass::receive);
+}
+
+void UQuestSubsystem::Deinitialize()
+{
+	unbindConditions();
+	GetGameInstance()->GetOnPawnControllerChanged().RemoveDynamic(this, &ThisClass::pawnChanged);
+	if (auto* bus = GetGameInstance()->GetSubsystem<UDemoMessageSubsystem>())
+		bus->messages.RemoveAll(this);
+	Super::Deinitialize();
+}
+
+void UQuestSubsystem::storeProgress(const TArray<FAstroQuestRuntime>& state)
+{
+	travelState = state;
+	if (!state.IsEmpty())
+	{
+		unbindConditions();
+		SetUIContextRegistered(CachedPlayerController, false);
+		if (IsValid(QuestWidget))
+			QuestWidget->RemoveFromParent();
+		QuestWidget = nullptr;
+		CachedPlayerController = nullptr;
+		QuestManager = nullptr;
+	}
+}
+
+void UQuestSubsystem::restoreProgress(TArray<FAstroQuestRuntime>& state) const
+{
+	for (auto& runtime : state)
+	{
+		const auto* saved = travelState.FindByPredicate([&](const auto& item) { return item.QuestId == runtime.QuestId; });
+		if (saved && saved->Progress.Num() == runtime.Progress.Num())
+			runtime = *saved;
+	}
+}
+
+void UQuestSubsystem::receive(FGameplayTag event, APawn* player, AActor* target, FName targetId)
+{
+	if (!player || player->GetWorld() != GetWorld())
+		return;
+	auto* manager = Cast<ADemoQuestManager>(EnsureQuestManager());
+	if (!manager)
+		return;
+	manager->SetOwner(player->GetController());
+	manager->acceptEvent(event, targetId);
+	if (event == FGameplayTag::RequestGameplayTag(TEXT("Event.Dialog.Completed")))
+		ReportQuestEvent(EAstroObjectiveType::Talk, targetId);
+	else if (event == FGameplayTag::RequestGameplayTag(TEXT("Event.Item.PickedUp")))
+		ReportQuestEvent(EAstroObjectiveType::Collect, targetId);
+	else if (event == FGameplayTag::RequestGameplayTag(TEXT("Event.Combat.EnemyKilled")))
+		manager->enemyKilled(target, targetId);
+	if (IsQuestUIVisible())
+		QuestWidget->RefreshAll();
+}
+
+void UQuestSubsystem::pawnChanged(APawn* pawn, AController* controller)
+{
+	auto* pc = Cast<APlayerController>(controller);
+	if (!pawn || !pc || !pc->IsLocalController() || !pawn->HasAuthority())
+		return;
+
+	// Wait for possession, ability initialization and level restoration after travel.
+	pawn->GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
+		[this, weakPawn = TWeakObjectPtr<APawn>(pawn)]()
+	{
+		if (weakPawn.IsValid() && weakPawn->GetWorld() == GetWorld())
+			bindConditions(weakPawn.Get());
+	}));
+}
+
+void UQuestSubsystem::bindConditions(APawn* pawn)
+{
+	auto* pc = GetGameInstance()->GetFirstLocalPlayerController();
+	if (!pc || pc->GetPawn() != pawn)
+		return;
+	unbindConditions();
+	observedStory = UPlayerStorySubsystem::from(pc);
+	if (observedStory.IsValid())
+		observedStory->flagsChanged.AddUObject(this, &ThisClass::conditionsChanged);
+	observedASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(pawn);
+	if (observedASC.IsValid())
+		observedASC->GetGameplayAttributeValueChangeDelegate(UBasicAttributeSet::GetLevelAttribute())
+			.AddUObject(this, &ThisClass::levelChanged);
+	if (auto* manager = EnsureQuestManager())
+	{
+		manager->SetOwner(pc);
+		conditionsChanged();
+	}
+}
+
+void UQuestSubsystem::unbindConditions()
+{
+	if (observedStory.IsValid())
+		observedStory->flagsChanged.RemoveAll(this);
+	if (observedASC.IsValid())
+		observedASC->GetGameplayAttributeValueChangeDelegate(UBasicAttributeSet::GetLevelAttribute()).RemoveAll(this);
+	observedStory.Reset();
+	observedASC.Reset();
+}
+
+void UQuestSubsystem::levelChanged(const FOnAttributeChangeData& change)
+{
+	if (change.NewValue != change.OldValue)
+		conditionsChanged();
+}
+
+void UQuestSubsystem::conditionsChanged()
+{
+	if (auto* manager = Cast<ADemoQuestManager>(QuestManager))
+	{
+		manager->updateAvailability();
+		if (IsQuestUIVisible())
+			QuestWidget->RefreshAll();
 	}
 }

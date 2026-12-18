@@ -2,11 +2,16 @@
 
 
 #include "BasicAttributeSet.h"
+#include "../../Story/DemoMessageSubsystem.h"
+#include "../Level/PlayerLevelComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "GameplayEffectExtension.h"
 
 UBasicAttributeSet::UBasicAttributeSet()
 {
+	Level = 1.f;
+	Experience = 0.f;
+	MaxExperience = 0.f;
 	Health = 100.f;
 	MaxHealth = 100.f;
 	Stamina = 100.f;
@@ -19,6 +24,10 @@ UBasicAttributeSet::UBasicAttributeSet()
 void UBasicAttributeSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps)const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION_NOTIFY(UBasicAttributeSet, Level, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UBasicAttributeSet, Experience, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UBasicAttributeSet, MaxExperience, COND_None, REPNOTIFY_Always);
+
 
 	/*COND_None无条件同步，同步给所有客户端，包括有该对象的客户端和没有的客户端
 	REPNOTIFY_Always每次收到数值，不论数值是否变化，都触发OnRep回调*/
@@ -34,6 +43,15 @@ void UBasicAttributeSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 void UBasicAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
 {
 	Super::PreAttributeChange(Attribute, NewValue);
+    if (Attribute == GetExperienceAttribute() || Attribute == GetMaxExperienceAttribute())
+    {
+        NewValue = FMath::Max(0.f, NewValue);
+    }
+    else if (Attribute == GetLevelAttribute())
+    {
+        NewValue = FMath::Max(1.f, FMath::FloorToFloat(NewValue));
+    }
+
 
 	//检查刚刚发生变化的属性
 	//如果是生命值变化了
@@ -57,10 +75,25 @@ void UBasicAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute,
 void UBasicAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
 {
 	Super::PostGameplayEffectExecute(Data);
+    if (Data.EvaluatedData.Attribute == GetExperienceAttribute())
+    {
+        AActor* avatar = Data.Target.GetAvatarActor();
+        if (avatar && avatar->HasAuthority())
+        {
+            if (auto* progression = avatar->FindComponentByClass<UPlayerLevelComponent>())
+            {
+                progression->resolveExperience(Data.EvaluatedData.ModifierOp == EGameplayModOp::Additive
+                    ? Data.EvaluatedData.Magnitude : 0.f);
+            }
+        }
+        return;
+    }
+
 	//如果是伤害
 	if (Data.EvaluatedData.Attribute == GetDamageAttribute())
 	{
 		//存一下旧伤害值，GetDamage()等价于Data.EvaluatedData.Magnitude
+		const bool wasAlive = GetHealth() > 0.f;
 		float TotalDamage = GetDamage();
 		//重置伤害值以便下次使用
 		SetDamage(0.f);
@@ -83,6 +116,8 @@ void UBasicAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallb
 			//设置生命值
 			SetHealth(GetHealth() - TotalDamage);
 		}
+		if (wasAlive && GetHealth() <= 0.f)
+			UDemoMessageSubsystem::reportKill(Data.Target.GetAvatarActor(), Data.EffectSpec.GetContext());
 
 		
 

@@ -7,9 +7,6 @@ UIndividualCooldownChargeEffect::UIndividualCooldownChargeEffect()
 	// A charge is only unavailable while it recharges, i.e. always duration based.
 	DurationPolicy = EGameplayEffectDurationType::HasDuration;
 
-	// One stack per used charge, all from the same source.
-	StackingType = EGameplayEffectStackingType::AggregateBySource;
-
 	// New stacks must not push back the recharge of the older ones.
 	StackDurationRefreshPolicy = EGameplayEffectStackingDurationPolicy::NeverRefresh;
 
@@ -21,8 +18,6 @@ UIndividualCooldownChargeEffect::UIndividualCooldownChargeEffect()
 USequentialCooldownChargeEffect::USequentialCooldownChargeEffect()
 {
 	DurationPolicy = EGameplayEffectDurationType::HasDuration;
-
-	StackingType = EGameplayEffectStackingType::AggregateBySource;
 
 	// Every use restarts the single timer, so the cooldown runs from the last use.
 	StackDurationRefreshPolicy = EGameplayEffectStackingDurationPolicy::RefreshOnSuccessfulApplication;

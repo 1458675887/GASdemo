@@ -1,4 +1,9 @@
 #include "InventoryDataAsset.h"
+#include "../Items/DemoItemDefinition.h"
+#include "../Items/DemoItemRegistry.h"
+#include "../Items/DemoItemSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
 
 #include "AstroInventoryManagerBase.h"
 #include "UObject/UnrealType.h"
@@ -11,6 +16,27 @@ bool UInventoryDataAsset::initializeManager(AAstroInventoryManagerBase& manager)
 		return false;
 	}
 
+	// Adapt project definitions to the vendor manager at the boundary.
+	const auto* registry = manager.GetGameInstance()->GetSubsystem<UDemoItemSubsystem>()->getRegistry();
+	if (!registry)
+		return false;
+	TArray<FAstroItemDefinition> catalog;
+	for (const UDemoItemDefinition* source : registry->definitions)
+	{
+		if (!source)
+			return false;
+		auto& target = catalog.AddDefaulted_GetRef();
+		target.ItemId = source->itemId;
+		target.DisplayName = source->displayName;
+		target.Description = source->description;
+		target.Category = static_cast<EAstroItemCategory>(source->category);
+		target.Rarity = static_cast<EAstroItemRarity>(source->rarity);
+		target.BuyPrice = source->buyPrice;
+		target.SellPrice = source->sellPrice;
+		target.MaxStack = source->maxStack;
+		target.IconName = source->icon ? source->icon->GetFName() : NAME_None;
+		target.Stats = source->getStats();
+	}
 	TMap<FName, int32> stackLimits;
 	for (const FAstroItemDefinition& item : catalog)
 	{

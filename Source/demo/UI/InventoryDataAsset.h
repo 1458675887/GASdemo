@@ -19,9 +19,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory", meta = (ClampMin = "1", ClampMax = "24"))
 	int32 maxSlots = 24;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory", meta = (TitleProperty = "DisplayName"))
-	TArray<FAstroItemDefinition> catalog;
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory", meta = (TitleProperty = "ItemId", ToolTip = "Stock -1 means unlimited stock."))
 	TArray<FAstroShopEntry> shopEntries;
 

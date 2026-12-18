@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "AstroQuestTypes.h"
+#include "GameplayTagContainer.h"
 #include "QuestSubsystem.generated.h"
 
 class AAstroQuestManagerBase;
@@ -35,6 +36,11 @@ class DEMO_API UQuestSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	virtual void Initialize(FSubsystemCollectionBase& collection) override;
+	virtual void Deinitialize() override;
+	void storeProgress(const TArray<FAstroQuestRuntime>& state);
+	void restoreProgress(TArray<FAstroQuestRuntime>& state) const;
+
 	// ---------------------------------------------------------------- manager
 	/** Spawns and initializes the quest manager if it does not exist yet. Returns the manager. */
 	UFUNCTION(BlueprintCallable, Category = "Quest")
@@ -86,6 +92,17 @@ public:
 	void ResetQuests();
 
 private:
+	UFUNCTION()
+	void pawnChanged(APawn* pawn, AController* controller);
+	void bindConditions(APawn* pawn);
+	void unbindConditions();
+	void conditionsChanged();
+	void levelChanged(const struct FOnAttributeChangeData& change);
+	TWeakObjectPtr<class UPlayerStorySubsystem> observedStory;
+	TWeakObjectPtr<class UAbilitySystemComponent> observedASC;
+	UPROPERTY()
+	TArray<FAstroQuestRuntime> travelState;
+	void receive(FGameplayTag event, APawn* player, AActor* target, FName targetId);
 	AAstroQuestManagerBase* SpawnManager(TSubclassOf<AAstroQuestManagerBase> ManagerClass, EAstroQuestImplementation Implementation);
 	UAstroQuestWidget* CreateWidgetFor(APlayerController* PlayerController, TSubclassOf<UAstroQuestWidget> WidgetClass);
 	void ApplyInputMode(APlayerController* PlayerController, bool bUIVisible);

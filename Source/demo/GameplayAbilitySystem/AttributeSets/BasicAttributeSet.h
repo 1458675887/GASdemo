@@ -18,6 +18,37 @@ public:
 	//构造函数
 	UBasicAttributeSet();
 
+    UPROPERTY(BlueprintReadOnly, Category="Progression", ReplicatedUsing=OnRep_Level)
+    FGameplayAttributeData Level;
+    ATTRIBUTE_ACCESSORS_BASIC(UBasicAttributeSet, Level);
+
+    UFUNCTION()
+    void OnRep_Level(const FGameplayAttributeData& oldValue) const
+    {
+        GAMEPLAYATTRIBUTE_REPNOTIFY(UBasicAttributeSet, Level, oldValue);
+    }
+
+    UPROPERTY(BlueprintReadOnly, Category="Progression", ReplicatedUsing=OnRep_Experience)
+    FGameplayAttributeData Experience;
+    ATTRIBUTE_ACCESSORS_BASIC(UBasicAttributeSet, Experience);
+
+    UFUNCTION()
+    void OnRep_Experience(const FGameplayAttributeData& oldValue) const
+    {
+        GAMEPLAYATTRIBUTE_REPNOTIFY(UBasicAttributeSet, Experience, oldValue);
+    }
+
+    UPROPERTY(BlueprintReadOnly, Category="Progression", ReplicatedUsing=OnRep_MaxExperience)
+    FGameplayAttributeData MaxExperience;
+    ATTRIBUTE_ACCESSORS_BASIC(UBasicAttributeSet, MaxExperience);
+
+    UFUNCTION()
+    void OnRep_MaxExperience(const FGameplayAttributeData& oldValue) const
+    {
+        GAMEPLAYATTRIBUTE_REPNOTIFY(UBasicAttributeSet, MaxExperience, oldValue);
+    }
+
+
 	//生命值
 	//ReplicatedUsing表示这个变量需要网络复制，并且在客户端收到新值后要执行 OnRep_Health 这个函数
 	UPROPERTY(BlueprintReadonly,Category="Attributes",ReplicatedUsing=OnRep_Health)

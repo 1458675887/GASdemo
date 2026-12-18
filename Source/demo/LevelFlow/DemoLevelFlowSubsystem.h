@@ -18,6 +18,7 @@ class DEMO_API UDemoLevelFlowSubsystem : public UWorldSubsystem
 public:
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
+	bool BlocksEnemyFriendlyFire() const { return bBlockEnemyFriendlyFire; }
 
 protected:
 	virtual bool DoesSupportWorldType(EWorldType::Type WorldType) const override;
@@ -52,6 +53,10 @@ private:
 	UPROPERTY(Config, EditAnywhere, Category="Level Flow")
 	TArray<FName> invincibleMaps = { TEXT("L_Level3"), TEXT("L_Level4") };
 
+	UPROPERTY(Config, EditAnywhere, Category="Level Flow")
+	TArray<FName> noEnemyFriendlyFireMaps = { TEXT("L_Level3"), TEXT("L_Level4") };
+
+	bool bBlockEnemyFriendlyFire = false;
 	TMap<TWeakObjectPtr<APlayerController>, FPlayerBinding> Players;
 	FGameplayTag DeadTag;
 	FGameplayTag InvincibleTag;

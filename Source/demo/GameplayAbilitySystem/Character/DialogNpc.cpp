@@ -1,7 +1,11 @@
 #include "DialogNpc.h"
+#include "../../Items/DemoItemPickup.h"
 #include "DialogDataAsset.h"
 
 #include "../../UI/DialogPromptWidget.h"
+#include "../../Story/DemoMessageSubsystem.h"
+#include "../../Story/PlayerStorySubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Animation/AnimationAsset.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -9,6 +13,7 @@
 #include "Components/WidgetComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -128,7 +133,12 @@ AActor* ADialogNpc::tryStartNpcDialogue(APawn* player, TSubclassOf<AActor> manag
 	}
 
 	ADialogNpc* npc = findNearestNpc(*player);
-	if (!npc || npc->activeManager.IsValid())
+	if (!npc)
+	{
+		ADemoItemPickup::interact(player);
+		return nullptr;
+	}
+	if (npc->activeManager.IsValid())
 	{
 		return nullptr;
 	}
@@ -143,7 +153,11 @@ AActor* ADialogNpc::tryStartNpcDialogue(APawn* player, TSubclassOf<AActor> manag
 	{
 		return nullptr;
 	}
-	if (npc->dialogData && !npc->dialogData->applyTo(*manager))
+	auto* story = UPlayerStorySubsystem::from(controller);
+	const auto* entry = npc->dialogData && story ? npc->dialogData->selectEntry(*story) : nullptr;
+	npc->session.Reset();
+	npc->sessionTarget = entry ? entry->questTargetId : NAME_None;
+	if (entry && !entry->applyTo(*manager, *story, npc->session))
 	{
 		manager->Destroy();
 		return nullptr;
@@ -153,6 +167,20 @@ AActor* ADialogNpc::tryStartNpcDialogue(APawn* player, TSubclassOf<AActor> manag
 	{
 		npc->activePlayer = player;
 		npc->activeManager = manager;
+		npc->currentNode = INDEX_NONE;
+		npc->onDialogueNodeChanged(0);
+		if (auto* changed = FindFProperty<FMulticastDelegateProperty>(manager->GetClass(), TEXT("OnNodeChanged")))
+		{
+			FScriptDelegate handler;
+			handler.BindUFunction(npc, GET_FUNCTION_NAME_CHECKED(ADialogNpc, onDialogueNodeChanged));
+			changed->AddDelegate(handler, manager, changed->ContainerPtrToValuePtr<void>(manager));
+		}
+		if (auto* selected = FindFProperty<FMulticastDelegateProperty>(manager->GetClass(), TEXT("OnChoiceSelected")))
+		{
+			FScriptDelegate handler;
+			handler.BindUFunction(npc, GET_FUNCTION_NAME_CHECKED(ADialogNpc, onChoiceSelected));
+			selected->AddDelegate(handler, manager, selected->ContainerPtrToValuePtr<void>(manager));
+		}
 		npc->dialoguePrompt->SetVisibility(false);
 
 		if (FMulticastDelegateProperty* ended = FindFProperty<FMulticastDelegateProperty>(
@@ -191,7 +219,9 @@ bool ADialogNpc::isInRange(const APawn& player) const
 void ADialogNpc::closeDialogue()
 {
 	AActor* manager = activeManager.Get();
-	onDialogueEnded();
+	// Walking away or destroying the NPC cancels the session before EndDialog broadcasts.
+	activePlayer.Reset();
+	activeManager.Reset();
 	if (IsValid(manager))
 	{
 		if (UFunction* endDialogue = manager->FindFunction(TEXT("EndDialog")))
@@ -201,8 +231,53 @@ void ADialogNpc::closeDialogue()
 	}
 }
 
+void ADialogNpc::onDialogueNodeChanged(int32 index)
+{
+	// EndDialog clears CurrentNodeId before notifying listeners.
+	if (session.IsValidIndex(index))
+		currentNode = index;
+	else if (index == session.Num() && activeManager.IsValid())
+	{
+		// ShowNode starts its typing timer after this callback. End on the next tick.
+		const auto manager = activeManager;
+		GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, manager]()
+		{
+			if (manager.IsValid() && activeManager == manager)
+				closeDialogue();
+		}));
+	}
+}
+
+void ADialogNpc::onChoiceSelected(int32 index)
+{
+	APawn* player = activePlayer.Get();
+	if (!player || !isInRange(*player) || !session.IsValidIndex(currentNode) ||
+		!session[currentNode].choices.IsValidIndex(index))
+		return;
+	const auto event = session[currentNode].choices[index].eventTag;
+	if (event.IsValid())
+		GetGameInstance()->GetSubsystem<UDemoMessageSubsystem>()->publish(event, player, this, sessionTarget);
+}
+
 void ADialogNpc::onDialogueEnded()
 {
+	APawn* player = activePlayer.Get();
+	AActor* manager = activeManager.Get();
 	activePlayer.Reset();
 	activeManager.Reset();
+	if (!player || !manager || !player->IsLocallyControlled() || !isInRange(*player) ||
+		!session.IsValidIndex(currentNode))
+		return;
+
+	const FDemoDialogNode node = session[currentNode];
+	auto* story = UPlayerStorySubsystem::from(Cast<APlayerController>(player->GetController()));
+	if (!story || node.nextId != INDEX_NONE || !node.choices.IsEmpty())
+		return;
+
+	story->changeFlags(node.addStoryTags, node.removeStoryTags);
+	auto* bus = GetGameInstance()->GetSubsystem<UDemoMessageSubsystem>();
+	if (!sessionTarget.IsNone())
+		bus->publish(FGameplayTag::RequestGameplayTag(TEXT("Event.Dialog.Completed")), player, this, sessionTarget);
+	if (node.finishEvent.IsValid())
+		bus->publish(node.finishEvent, player, this, sessionTarget);
 }

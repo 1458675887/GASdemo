@@ -1,4 +1,5 @@
 #include "DemoMapWidget.h"
+#include "InputHintWidget.h"
 
 #include "../AI/EnemyTargetingComponent.h"
 #include "../GameplayAbilitySystem/Character/DialogNpc.h"
@@ -602,6 +603,18 @@ void UDemoMapSubsystem::ShowMap(APlayerController* PlayerController)
 		return;
 	}
 	bindToggle(*PlayerController);
+	if (!IsValid(hints) || hints->GetOwningPlayer() != PlayerController || !hints->IsInViewport())
+	{
+		if (IsValid(hints))
+		{
+			hints->RemoveFromParent();
+		}
+		hints = CreateWidget<UInputHintWidget>(PlayerController);
+		if (hints)
+		{
+			hints->AddToViewport(150);
+		}
+	}
 	if (panel && panel->GetOwningPlayer() != PlayerController)
 	{
 		closePanel();
@@ -766,6 +779,11 @@ bool UDemoMapSubsystem::IsMapVisible() const
 
 void UDemoMapSubsystem::Deinitialize()
 {
+	if (IsValid(hints))
+	{
+		hints->RemoveFromParent();
+		hints = nullptr;
+	}
 	closePanel();
 	if (boundInput.IsValid())
 	{

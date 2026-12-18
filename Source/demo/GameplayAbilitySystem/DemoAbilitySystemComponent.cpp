@@ -4,8 +4,47 @@
 #include "DemoAbilitySystemComponent.h"
 #include "AttributeSets/BasicAttributeSet.h"
 #include "GameplayEffect.h"
+#include "../AI/EnemyTargetingComponent.h"
+#include "../LevelFlow/DemoLevelFlowSubsystem.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "Character/BasePlayerCharacter.h"
 #include "../Weapons/StaffCameraComponent.h"
+
+namespace
+{
+	bool IsEnemyFriendlyFire(AActor* Target, const FGameplayEffectContextHandle& Context)
+	{
+		const UWorld* World = Target ? Target->GetWorld() : nullptr;
+		const auto* Flow = World ? World->GetSubsystem<UDemoLevelFlowSubsystem>() : nullptr;
+		if (!Flow || !Flow->BlocksEnemyFriendlyFire() || !Target->FindComponentByClass<UEnemyTargetingComponent>())
+			return false;
+
+		// Prefer the original caster over a projectile or equipped actor.
+		const auto* SourceASC = Context.GetOriginalInstigatorAbilitySystemComponent();
+		const AActor* Source = SourceASC ? SourceASC->GetAvatarActor() : nullptr;
+		if (!Source)
+			Source = Context.GetOriginalInstigator();
+		if (!Cast<APawn>(Source))
+		{
+			const AActor* Causer = Context.GetEffectCauser();
+			const APawn* Instigator = Source ? Source->GetInstigator() : nullptr;
+			Source = Instigator ? Instigator : (Causer ? Causer->GetInstigator() : nullptr);
+		}
+		return Source && Source != Target && Source->FindComponentByClass<UEnemyTargetingComponent>();
+	}
+
+	bool IsElementalStatus(const UGameplayEffect* Effect)
+	{
+		static const FGameplayTagContainer Tags = FGameplayTagContainer::CreateFromArray(TArray<FGameplayTag>{
+			FGameplayTag::RequestGameplayTag(TEXT("Debuff.Fire")),
+			FGameplayTag::RequestGameplayTag(TEXT("Debuff.Ice")),
+			FGameplayTag::RequestGameplayTag(TEXT("Status.Burning")),
+			FGameplayTag::RequestGameplayTag(TEXT("Status.Frozen"))
+		});
+		return Effect && (Effect->GetAssetTags().HasAny(Tags) || Effect->GetGrantedTags().HasAny(Tags));
+	}
+}
 
 UDemoAbilitySystemComponent::UDemoAbilitySystemComponent()
 {
@@ -51,9 +90,22 @@ FActiveGameplayEffectHandle UDemoAbilitySystemComponent::ApplyGameplayEffectSpec
 	const FGameplayEffectSpec& GameplayEffect, FPredictionKey PredictionKey)
 {
 	static const FGameplayTag InvincibleTag = FGameplayTag::RequestGameplayTag(TEXT("State.Invincible"));
-	if (HasMatchingGameplayTag(InvincibleTag) && isIncomingDamageEffect(GameplayEffect))
+	const bool bDamage = isIncomingDamageEffect(GameplayEffect);
+	if ((bDamage && HasMatchingGameplayTag(InvincibleTag)) ||
+		((bDamage || IsElementalStatus(GameplayEffect.Def)) &&
+			IsEnemyFriendlyFire(GetAvatarActor(), GameplayEffect.GetContext())))
 	{
 		return FActiveGameplayEffectHandle();
+	}
+	// Projectile status applications bypass GA_Reactive_Burn's SetByCaller assignment.
+	static const FGameplayTag burning = FGameplayTag::RequestGameplayTag(TEXT("Status.Burning"));
+	static const FGameplayTag damage = FGameplayTag::RequestGameplayTag(TEXT("Data.Damage"));
+	if (GameplayEffect.Def && GameplayEffect.Def->GetAssetTags().HasTagExact(burning) &&
+		!GameplayEffect.SetByCallerTagMagnitudes.Contains(damage))
+	{
+		FGameplayEffectSpec burnSpec(GameplayEffect);
+		burnSpec.SetSetByCallerMagnitude(damage, 5.f);
+		return Super::ApplyGameplayEffectSpecToSelf(burnSpec, PredictionKey);
 	}
 	return Super::ApplyGameplayEffectSpecToSelf(GameplayEffect, PredictionKey);
 }

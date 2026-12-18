@@ -17,6 +17,7 @@ void UDemoLevelFlowSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 
 	const FName MapName(*UGameplayStatics::GetCurrentLevelName(&InWorld));
+	bBlockEnemyFriendlyFire = noEnemyFriendlyFireMaps.Contains(MapName);
 	if (InWorld.GetNetMode() == NM_Client)
 	{
 		return;
