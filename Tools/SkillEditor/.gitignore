@@ -1,0 +1,4 @@
+/build/
+*.pro.user*
+*.user
+/.qmake.stash
